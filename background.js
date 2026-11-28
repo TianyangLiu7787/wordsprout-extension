@@ -3,6 +3,8 @@
 importScripts("matcher.js");
 importScripts("gpt-learning.js");
 importScripts("ai-providers.js");
+importScripts("sync-config.js");
+importScripts("sync-client.js");
 const matcher = globalThis.WordSproutMatcher;
 const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent || "");
 const HAS_SIDEBAR = !IS_ANDROID && Boolean(chrome.sidePanel?.open);
@@ -90,6 +92,7 @@ const CACHE_LIMIT = 200;
 const SELECTION_MENU_ID = "wordsprout-lookup-selection";
 let mutationQueue = Promise.resolve();
 let cacheQueue = Promise.resolve();
+let syncEngine;
 const translationRequests = new Map();
 const dictionaryRequests = new Map();
 const localDictionary = new Map();
@@ -112,6 +115,7 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && changes.workMode) applyWorkMode(changes.workMode.newValue);
   if (area !== "local" || !CONTENT_STATE_KEYS.some((key) => changes[key])) return;
   const patch = Object.fromEntries(CONTENT_STATE_KEYS.filter((key) => changes[key]).map((key) => [key, changes[key].newValue]));
+  if (changes.syncOwner?.oldValue && changes.syncOwner.oldValue !== changes.syncOwner.newValue) patch.resetReadingUI = true;
   chrome.tabs?.query?.({})?.then((tabs) => {
     for (const tab of tabs) if (tab.id != null) chrome.tabs.sendMessage(tab.id, { type: "CONTENT_STATE_PATCH", patch }).catch(() => {});
   })?.catch(() => {});
@@ -202,6 +206,23 @@ function handleSelectionMenu(info, tab) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type?.startsWith("SYNC_") || message?.type?.startsWith("AUTH_")) {
+    if (sender.url !== chrome.runtime.getURL("sidepanel.html")) {
+      sendResponse({ ok: false, error: "请在词芽设置中使用此功能" }); return false;
+    }
+    const syncActions = {
+      SYNC_STATE: () => syncEngine.state(), SYNC_NOW: () => syncEngine.sync(),
+      SYNC_AUTO: () => syncEngine.setAuto(message.enabled),
+      SYNC_CONFLICTS: async () => { const { syncState } = await chrome.storage.local.get("syncState"); return syncState?.conflicts || []; },
+      AUTH_CODE: () => syncEngine.requestCode(String(message.email || "")),
+      AUTH_VERIFY: () => syncEngine.login(String(message.email || ""), String(message.code || "")),
+      AUTH_LOGOUT: () => syncEngine.logout()
+    };
+    if (!Object.hasOwn(syncActions, message.type)) return false;
+    Promise.resolve().then(syncActions[message.type]).then(data => sendResponse({ ok: true, data }))
+      .catch(error => sendResponse({ ok: false, error: error.message || "同步失败" }));
+    return true;
+  }
   if (AI_SETTINGS_ACTIONS.has(message?.type) && sender.url !== chrome.runtime.getURL("sidepanel.html")) {
     sendResponse({ ok: false, error: "请在词芽设置中使用此功能" });
     return false;
@@ -388,9 +409,14 @@ function panelError(error) {
     : error?.message || "无法打开侧边栏";
 }
 
-function enqueueMutation(task) {
-  const result = mutationQueue.then(task);
+function enqueueMutation(task, skipSync = false) {
+  const result = mutationQueue.then(async () => {
+    const value = await task();
+    if (!skipSync && syncEngine) await syncEngine.captureLocked();
+    return value;
+  });
   mutationQueue = result.catch(() => {});
+  if (!skipSync) result.then(() => syncEngine?.changed()).catch(() => {});
   return result;
 }
 
@@ -957,3 +983,15 @@ function translationRateLimitError() {
   error.code = "TRANSLATION_RATE_LIMIT";
   return error;
 }
+
+// Sync credentials are handled only in the trusted service worker.
+syncEngine = new WordSproutSync.SyncEngine({ storage: chrome.storage.local,
+  apiUrl: WordSproutSyncConfig.apiUrl, fetcher: fetch, withLock: fn => enqueueMutation(fn, true), alarms: chrome.alarms });
+chrome.alarms?.onAlarm?.addListener(alarm => {
+  if (alarm.name === "wordsprout-sync") syncEngine.state().then(state => {
+    if (state.user && state.auto) return syncEngine.sync();
+  }).catch(() => {});
+});
+syncEngine.configureAlarm().then(() => syncEngine.state()).then(state => {
+  if (state.user && state.auto && Date.now() - state.lastSync > 60000) return syncEngine.sync();
+}).catch(() => {});

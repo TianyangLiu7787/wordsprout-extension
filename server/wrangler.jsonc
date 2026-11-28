@@ -1,0 +1,21 @@
+{
+  "name": "wordsprout-sync",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "wordsprout-sync",
+      "database_id": "33adaa95-bf23-425c-aa34-c7b1a2c14e5c"
+    }
+  ],
+  "vars": {
+    "DAILY_EMAIL_LIMIT": "80"
+  },
+  "triggers": {
+    "crons": [
+      "17 */6 * * *"
+    ]
+  }
+}

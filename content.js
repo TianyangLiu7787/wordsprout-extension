@@ -120,6 +120,9 @@
   });
 
   function applyContentChanges(changes) {
+    if (changes.resetReadingUI || (changes.syncOwner?.oldValue && changes.syncOwner.oldValue !== changes.syncOwner.newValue)) {
+      hideCard(); if (touchHost) touchHost.hidden = true;
+    }
     if (changes.autoPopupEnabled) autoPopupEnabled = changes.autoPopupEnabled.newValue !== false;
     if (changes.workMode) {
       modePatched = true;

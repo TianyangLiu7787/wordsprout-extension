@@ -10,6 +10,7 @@
   <script src="ai-providers.js" defer></script>
   <script src="browser-translate.js" defer></script>
   <script src="sidepanel.js" defer></script>
+  <script src="account-sync.js" defer></script>
 </head>
 <body>
   <header class="hero">
@@ -43,6 +44,26 @@
 
     <section id="settings-view" hidden aria-label="词芽设置">
       <button id="settings-back" class="back" type="button">← 返回收藏夹</button>
+      <section class="preferences account-sync" aria-labelledby="account-title">
+        <h2 id="account-title">账号与同步</h2>
+        <div id="account-signed-out">
+          <p>登录后，在手机与电脑间同步收藏、笔记和高亮。</p>
+          <button id="account-open-login" type="button">邮箱登录</button>
+          <form id="account-login-form" hidden>
+            <label class="visually-hidden" for="account-email">邮箱地址</label>
+            <input id="account-email" type="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="请输入邮箱地址" required>
+            <div class="account-code-row"><label class="visually-hidden" for="account-code">六位验证码</label><input id="account-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6 位验证码" required><button id="account-send-code" type="button">获取验证码</button></div>
+            <button id="account-login" type="submit">登录 / 注册</button>
+          </form>
+        </div>
+        <div id="account-signed-in" hidden>
+          <div class="account-identity"><span id="account-email-label"></span><button id="account-logout" class="account-link" type="button">退出登录</button></div>
+          <label class="switch-row account-auto-row"><span>自动同步</span><input id="account-auto" type="checkbox" role="switch" checked></label>
+          <div class="account-sync-line"><span id="account-sync-status" role="status"></span><button id="account-sync-now" class="account-link" type="button">立即同步</button></div>
+          <button id="account-export-conflicts" class="account-link" type="button" hidden>导出冲突副本</button>
+        </div>
+        <p id="account-error" role="status" hidden></p>
+      </section>
       <section class="preferences work-mode-preferences" aria-labelledby="work-mode-title">
         <h2 id="work-mode-title">工作模式</h2>
         <fieldset class="work-mode-options">

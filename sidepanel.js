@@ -46,6 +46,12 @@ const favoritesReady = chrome.storage.local.get(["workMode", "favorites", "pause
 (chrome.storage.session || chrome.storage.local).get("pendingFavorite").then(({ pendingFavorite }) => consumePendingFavorite(pendingFavorite));
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.syncOwner?.oldValue && changes.syncOwner.oldValue !== changes.syncOwner.newValue) {
+    lookupVersion++;
+    state.activeWord = state.lookupEntry = state.noteDraftWord = null;
+    state.noteDraft = ""; state.noteDirty = false;
+    state.selected.clear(); state.selecting = false;
+  }
   if (area === "session" && changes.pendingLookup?.newValue) {
     consumePending(changes.pendingLookup.newValue);
     return;

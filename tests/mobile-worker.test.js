@@ -26,6 +26,8 @@ test('Android starts without sidebar/context menus, reads saved vocabulary and o
   assert.equal(created[0].url, 'chrome-extension://test/sidepanel.html');
   assert.equal((await send({ type: 'OPEN_FAVORITE', word: 'develop' })).ok, true);
   assert.equal(session.pendingFavorite.key, 'develop');
+  assert.equal((await send({ type: 'SYNC_STATE' })).ok, false, 'a webpage cannot access account state');
+  assert.equal((await send({ type: 'SYNC_STATE' }, 'chrome-extension://test/sidepanel.html')).ok, true);
   assert.equal(values.syncSession, undefined);
   assert.equal(actionListeners.length, 1);
 });
