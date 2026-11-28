@@ -986,7 +986,7 @@ function translationRateLimitError() {
 
 // Sync credentials are handled only in the trusted service worker.
 syncEngine = new WordSproutSync.SyncEngine({ storage: chrome.storage.local,
-  apiUrl: WordSproutSyncConfig.apiUrl, fetcher: fetch, withLock: fn => enqueueMutation(fn, true), alarms: chrome.alarms });
+  apiUrl: WordSproutSyncConfig.apiUrl, fetcher: fetch.bind(globalThis), withLock: fn => enqueueMutation(fn, true), alarms: chrome.alarms });
 chrome.alarms?.onAlarm?.addListener(alarm => {
   if (alarm.name === "wordsprout-sync") syncEngine.state().then(state => {
     if (state.user && state.auto) return syncEngine.sync();
