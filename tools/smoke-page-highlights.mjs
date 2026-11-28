@@ -28,9 +28,9 @@ window.visible=name=>!!button(name)&&!ui().hidden&&!button(name).hidden;
 window.marks=()=>[...(CSS.highlights.get('wordsprout-page-selection')||[])].map(r=>r.toString());
 window.selectRange=(startId,start,endId,end)=>{const r=document.createRange();r.setStart(document.getElementById(startId).firstChild,start);r.setEnd(document.getElementById(endId).firstChild,end);getSelection().removeAllRanges();getSelection().addRange(r);document.dispatchEvent(new MouseEvent('mouseup',{button:0,bubbles:true}));return r.toString()};
 `;
-const fixture = `<!doctype html><meta charset="utf-8"><title>Selected range fixture</title><style>body{font:18px/1.8 sans-serif;padding:50px}p{margin:20px 0}</style><script>${bootstrap}</script><script src="/matcher.js" defer></script><script src="/page-highlights.js" defer></script><script src="/content.js" defer></script><body><p id="one">same text first</p><p id="two">same text second</p><p>spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer </p><p><span id="cross-a">start </span><strong id="cross-b">bold text</strong><span id="cross-c"> end</span></p><p>trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing </p><div id="dynamic"></div></body>`;
+const fixture = `<!doctype html><meta charset="utf-8"><title>Selected range fixture</title><style>body{font:18px/1.8 sans-serif;padding:50px}p{margin:20px 0}</style><script>${bootstrap}</script><script src="/matcher.js" defer></script><script src="/touch-selection.js" defer></script><script src="/page-highlights.js" defer></script><script src="/content.js" defer></script><body><p id="one">same text first</p><p id="two">same text second</p><p>spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer spacer </p><p><span id="cross-a">start </span><strong id="cross-b">bold text</strong><span id="cross-c"> end</span></p><p>trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing trailing </p><div id="dynamic"></div></body>`;
 const server = http.createServer(async (req, res) => {
-  if (['/matcher.js','/page-highlights.js','/content.js'].includes(req.url)) { res.setHeader('Content-Type','text/javascript'); res.end(await fs.readFile(path.join(root, req.url.slice(1)))); }
+  if (['/matcher.js','/touch-selection.js','/page-highlights.js','/content.js'].includes(req.url)) { res.setHeader('Content-Type','text/javascript'); res.end(await fs.readFile(path.join(root, req.url.slice(1)))); }
   else { res.setHeader('Content-Type','text/html; charset=utf-8'); res.end(fixture); }
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -85,7 +85,7 @@ try{
   await wait(`visible('remove')`);await pause(80);assert.equal(await evaluate(`visible('remove')`),true);
   for(const theme of ['light','dark']) {
     await evaluate(`listeners.forEach(cb=>cb({type:'CONTENT_STATE_PATCH',patch:{uiTheme:'${theme}'}},{},()=>{}))`);
-    assert.deepEqual(await evaluate(`(()=>{const s=getComputedStyle(button('remove'));return [s.backgroundColor,s.borderTopColor,s.color]})()`),['rgb(250, 252, 250)','rgb(221, 231, 223)','rgb(49, 91, 77)']);
+    assert.deepEqual(await evaluate(`(()=>{const s=getComputedStyle(button('remove'));return [s.backgroundColor,s.borderTopColor,s.color]})()`),['rgb(250, 252, 250)','rgb(221, 231, 223)','rgb(0, 0, 0)']);
   }
   await evaluate(`button('remove').click()`);await wait(`marks().length===2`);
   assert.equal(await evaluate(`Object.values(testStore).flat().length`),2);

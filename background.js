@@ -3,12 +3,21 @@
 importScripts("matcher.js");
 importScripts("gpt-learning.js");
 importScripts("ai-providers.js");
+importScripts("sync-config.js");
+importScripts("sync-client.js");
 const matcher = globalThis.WordSproutMatcher;
+const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent || "");
+const HAS_SIDEBAR = !IS_ANDROID && Boolean(chrome.sidePanel?.open);
+function configureSidebar() {
+  if (!HAS_SIDEBAR) return;
+  try { chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true })?.catch(console.error); }
+  catch (error) { console.error(error); }
+}
 const gpt = globalThis.WordSproutGPT;
 const ai = globalThis.WordSproutAI;
 const aiRequests = new Map();
 const AI_SETTINGS_ACTIONS = new Set(["SET_WORK_MODE", "GET_AI_SETTINGS", "SAVE_AI_SETTINGS", "CLEAR_AI_KEY", "TEST_AI_CONNECTION", "GENERATE_AI_LEARNING"]);
-const CONTENT_STATE_KEYS = ["workMode", "favorites", "pausedSites", "disabledSelectionPages", "autoTranslateChinese", "fontSize", "uiTheme", "highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"];
+const CONTENT_STATE_KEYS = ["autoPopupEnabled", "workMode", "favorites", "pausedSites", "disabledSelectionPages", "autoTranslateChinese", "fontSize", "uiTheme", "highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"];
 // Snapshot the previously shared appearance once; subsequent edits are independent.
 const pageAppearanceReady = chrome.storage.local.get(["highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"]).then(async stored => {
   const legacy = matcher.highlightAppearance(stored.highlightColor, stored.highlightOpacity);
@@ -83,6 +92,7 @@ const CACHE_LIMIT = 200;
 const SELECTION_MENU_ID = "wordsprout-lookup-selection";
 let mutationQueue = Promise.resolve();
 let cacheQueue = Promise.resolve();
+let syncEngine;
 const translationRequests = new Map();
 const dictionaryRequests = new Map();
 const localDictionary = new Map();
@@ -105,22 +115,24 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   if (area === "local" && changes.workMode) applyWorkMode(changes.workMode.newValue);
   if (area !== "local" || !CONTENT_STATE_KEYS.some((key) => changes[key])) return;
   const patch = Object.fromEntries(CONTENT_STATE_KEYS.filter((key) => changes[key]).map((key) => [key, changes[key].newValue]));
+  if (changes.syncOwner?.oldValue && changes.syncOwner.oldValue !== changes.syncOwner.newValue) patch.resetReadingUI = true;
   chrome.tabs?.query?.({})?.then((tabs) => {
     for (const tab of tabs) if (tab.id != null) chrome.tabs.sendMessage(tab.id, { type: "CONTENT_STATE_PATCH", patch }).catch(() => {});
   })?.catch(() => {});
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+  configureSidebar();
   return ensureSelectionMenu().catch(console.error);
 });
 chrome.runtime.onStartup.addListener(() => ensureSelectionMenu().catch(console.error));
 
 // Also set this after a service worker restart, so an updated extension keeps its toolbar behavior.
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+configureSidebar();
 ensureSelectionMenu().catch(console.error);
 
 async function ensureSelectionMenu() {
+  if (IS_ANDROID || !chrome.contextMenus?.update || !chrome.contextMenus?.create) return;
   await workModeReady;
   if (menuInitialization) return menuInitialization;
   const properties = {
@@ -145,7 +157,27 @@ async function ensureSelectionMenu() {
   return menuInitialization;
 }
 
-chrome.contextMenus.onClicked.addListener(handleSelectionMenu);
+chrome.contextMenus?.onClicked?.addListener(handleSelectionMenu);
+chrome.action?.onClicked?.addListener(tab => {
+  if (!HAS_SIDEBAR) openReadingUI(tab).catch(console.error);
+});
+
+async function openReadingUI(tab, pendingKey, pendingValue) {
+  const session = chrome.storage.session || chrome.storage.local;
+  const patch = tab?.id != null ? { readingTabId: tab.id } : {};
+  if (pendingKey) patch[pendingKey] = pendingValue;
+  const saving = session.set(patch);
+  if (HAS_SIDEBAR && tab?.windowId != null) {
+    await Promise.all([saving, chrome.sidePanel.open({ windowId: tab.windowId })]);
+    return;
+  }
+  await saving;
+  const url = chrome.runtime.getURL("sidepanel.html");
+  const tabs = await chrome.tabs.query({});
+  const existing = tabs.find(item => item.url === url);
+  if (existing) await chrome.tabs.update(existing.id, { active: true });
+  else await chrome.tabs.create({ url });
+}
 function handleSelectionMenu(info, tab) {
   // A context-menu click can wake an idle worker before its storage read ends.
   if (!workModeLoaded) return workModeReady.then(() => handleSelectionMenu(info, tab));
@@ -174,9 +206,49 @@ function handleSelectionMenu(info, tab) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type?.startsWith("SYNC_") || message?.type?.startsWith("AUTH_")) {
+    if (sender.url !== chrome.runtime.getURL("sidepanel.html")) {
+      sendResponse({ ok: false, error: "请在词芽设置中使用此功能" }); return false;
+    }
+    const syncActions = {
+      SYNC_STATE: () => syncEngine.state(), SYNC_NOW: () => syncEngine.sync(),
+      SYNC_AUTO: () => syncEngine.setAuto(message.enabled),
+      SYNC_CONFLICTS: async () => { const { syncState } = await chrome.storage.local.get("syncState"); return syncState?.conflicts || []; },
+      AUTH_CODE: () => syncEngine.requestCode(String(message.email || "")),
+      AUTH_VERIFY: () => syncEngine.login(String(message.email || ""), String(message.code || "")),
+      AUTH_LOGOUT: () => syncEngine.logout()
+    };
+    if (!Object.hasOwn(syncActions, message.type)) return false;
+    Promise.resolve().then(syncActions[message.type]).then(data => sendResponse({ ok: true, data }))
+      .catch(error => sendResponse({ ok: false, error: error.message || "同步失败" }));
+    return true;
+  }
   if (AI_SETTINGS_ACTIONS.has(message?.type) && sender.url !== chrome.runtime.getURL("sidepanel.html")) {
     sendResponse({ ok: false, error: "请在词芽设置中使用此功能" });
     return false;
+  }
+  if (message?.type === "OPEN_LOOKUP") {
+    const text = matcher.normalizeQuery(message.text);
+    if (!text || (!/^https?:\/\//.test(sender.url || "") && sender.url !== chrome.runtime.getURL("pdf-reader.html"))) {
+      sendResponse({ ok: false, error: "请选择普通网页中的文字" }); return false;
+    }
+    requireTranslationMode().then(() => openReadingUI(sender.tab, "pendingLookup", {
+      text, id: `${Date.now()}-${Math.random()}`, windowId: sender.tab?.windowId,
+      sourcePage: matcher.normalizeSourcePage({ url: sender.url, title: sender.tab?.title })
+    })).then(() => sendResponse({ ok: true, data: true }))
+      .catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === "OPEN_FAVORITE" && !HAS_SIDEBAR) {
+    openReadingUI(sender.tab, "pendingFavorite", { key: matcher.keyFor(message.word),
+      id: `${Date.now()}-${Math.random()}`, windowId: sender.tab?.windowId })
+      .then(() => sendResponse({ ok: true, data: true })).catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === "OPEN_PANEL" && !HAS_SIDEBAR) {
+    openReadingUI(sender.tab).then(() => sendResponse({ ok: true, data: true }))
+      .catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
   }
   if (message?.type === "OPEN_FAVORITE") {
     const key = matcher.keyFor(message.word);
@@ -337,9 +409,14 @@ function panelError(error) {
     : error?.message || "无法打开侧边栏";
 }
 
-function enqueueMutation(task) {
-  const result = mutationQueue.then(task);
+function enqueueMutation(task, skipSync = false) {
+  const result = mutationQueue.then(async () => {
+    const value = await task();
+    if (!skipSync && syncEngine) await syncEngine.captureLocked();
+    return value;
+  });
   mutationQueue = result.catch(() => {});
+  if (!skipSync) result.then(() => syncEngine?.changed()).catch(() => {});
   return result;
 }
 
@@ -906,3 +983,15 @@ function translationRateLimitError() {
   error.code = "TRANSLATION_RATE_LIMIT";
   return error;
 }
+
+// Sync credentials are handled only in the trusted service worker.
+syncEngine = new WordSproutSync.SyncEngine({ storage: chrome.storage.local,
+  apiUrl: WordSproutSyncConfig.apiUrl, fetcher: fetch.bind(globalThis), withLock: fn => enqueueMutation(fn, true), alarms: chrome.alarms });
+chrome.alarms?.onAlarm?.addListener(alarm => {
+  if (alarm.name === "wordsprout-sync") syncEngine.state().then(state => {
+    if (state.user && state.auto) return syncEngine.sync();
+  }).catch(() => {});
+});
+syncEngine.configureAlarm().then(() => syncEngine.state()).then(state => {
+  if (state.user && state.auto && Date.now() - state.lastSync > 60000) return syncEngine.sync();
+}).catch(() => {});

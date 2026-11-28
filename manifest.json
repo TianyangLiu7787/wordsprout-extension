@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
-  "version": "1.8.4",
+  "version": "1.9.0",
   "description": "__MSG_extensionDescription__",
   "default_locale": "zh_CN",
   "icons": {
@@ -10,13 +10,21 @@
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "sidePanel", "contextMenus"],
+  "permissions": [
+    "storage",
+    "sidePanel",
+    "contextMenus",
+    "alarms"
+  ],
   "host_permissions": [
     "https://api.dictionaryapi.dev/*",
     "https://api.mymemory.translated.net/*",
-    "https://api.tatoeba.org/*"
+    "https://api.tatoeba.org/*",
+    "https://wordsprout-sync.edge-extension.workers.dev/*"
   ],
-  "optional_host_permissions": ["https://*/*"],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
   },
@@ -35,8 +43,18 @@
   },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["matcher.js", "browser-translate.js", "ai-view.js", "page-highlights.js", "content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "matcher.js",
+        "touch-selection.js",
+        "browser-translate.js",
+        "ai-view.js",
+        "page-highlights.js",
+        "content.js"
+      ],
       "all_frames": true,
       "run_at": "document_idle"
     }

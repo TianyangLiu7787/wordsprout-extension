@@ -9,7 +9,7 @@ function worker(stored = {}, fetchImpl = async () => ({ ok: true, status: 200, a
   let listener, menu, onMenu, onInstalled;
   let requestCount = 0;
   const context = { URL, AbortController, TextEncoder, setTimeout, clearTimeout, console,
-    importScripts(file) { context[{ 'matcher.js': 'WordSproutMatcher', 'gpt-learning.js': 'WordSproutGPT', 'ai-providers.js': 'WordSproutAI' }[file]] = require('../' + file); },
+    importScripts(file) { context[{ 'matcher.js': 'WordSproutMatcher', 'gpt-learning.js': 'WordSproutGPT', 'ai-providers.js': 'WordSproutAI', 'sync-client.js': 'WordSproutSync', 'sync-config.js': 'WordSproutSyncConfig' }[file]] = require('../' + file); },
     fetch(...args) { requestCount++; return fetchImpl(...args); },
     chrome: {
       runtime: { getURL: file => 'chrome-extension://test/' + file, onInstalled: { addListener(cb) { onInstalled = cb; } }, onStartup: { addListener() {} }, onMessage: { addListener(cb) { listener = cb; } } },

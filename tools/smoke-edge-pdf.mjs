@@ -1,3 +1,4 @@
+import { findWordSprout } from './find-edge-extension.mjs';
 // Optional live smoke check for the bundled PDF reader in a disposable Edge profile.
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -45,11 +46,11 @@ class Cdp {
       else pending.resolve(message.result);
     });
   }
-  send(method, params = {}) {
+  send(method, params = {}, sessionId) {
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      this.socket.send(JSON.stringify({ id, method, params }));
+      this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
     });
   }
 }
@@ -90,11 +91,9 @@ try {
   const activePort = await waitFor(async () => fs.readFile(path.join(profile, "DevToolsActivePort"), "utf8"));
   const [port, browserPath] = activePort.trim().split(/\r?\n/);
   browserCdp = await connect(`ws://127.0.0.1:${port}${browserPath}`);
-  const extensionId = await waitFor(async () => {
-    const targets = await browserCdp.send("Target.getTargets");
-    return targets.targetInfos.find((target) => target.type === "service_worker"
-      && target.url.includes("/background.js"))?.url.match(/^chrome-extension:\/\/([^/]+)/)?.[1];
-  });
+  const manifest = JSON.parse(await fs.readFile(path.join(root, 'manifest.json'), 'utf8'));
+  const worker = await waitFor(() => findWordSprout(browserCdp.send.bind(browserCdp), manifest.version));
+  const extensionId = new URL(worker.url).host;
   const target = await browserCdp.send("Target.createTarget", { url: `chrome-extension://${extensionId}/pdf-reader.html` });
   const pageSocket = await waitFor(async () => {
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
