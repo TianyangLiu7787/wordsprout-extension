@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "词芽 · WordSprout"
+  },
+  "extensionDescription": {
+    "message": "划词翻译、分词性释义、双语例句与笔记，支持导入 PDF 阅读。"
+  },
+  "actionTitle": {
+    "message": "打开词芽收藏夹"
+  }
+}

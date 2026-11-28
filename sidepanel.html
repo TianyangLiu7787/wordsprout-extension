@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>词芽 · 收藏夹</title>
+  <link rel="stylesheet" href="sidepanel.css">
+  <script src="matcher.js" defer></script>
+  <script src="ai-view.js" defer></script>
+  <script src="ai-providers.js" defer></script>
+  <script src="browser-translate.js" defer></script>
+  <script src="sidepanel.js" defer></script>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-bottom"><h1 id="page-title">我的收藏夹</h1><div class="hero-actions"><span id="count" class="count">0 条收藏</span><button id="open-settings" class="settings-icon" type="button" title="设置" aria-label="打开词芽设置"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="M19.4 13.5a7.7 7.7 0 0 0 0-3l1.4-1.1-1.6-2.8-1.7.6a7.8 7.8 0 0 0-2.6-1.5L14.6 4h-3.2l-.3 1.7a7.8 7.8 0 0 0-2.6 1.5l-1.7-.6-1.6 2.8 1.4 1.1a7.7 7.7 0 0 0 0 3l-1.4 1.1 1.6 2.8 1.7-.6a7.8 7.8 0 0 0 2.6 1.5l.3 1.7h3.2l.3-1.7a7.8 7.8 0 0 0 2.6-1.5l1.7.6 1.6-2.8-1.4-1.1Z"/></svg></button></div></div>
+  </header>
+
+  <main>
+    <section id="list-view" aria-label="收藏的单词">
+      <p id="global-mode-notice" class="mode-notice" role="status" hidden></p>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索单词或释义" autocomplete="off" aria-label="搜索单词或释义"></label>
+      <form id="lookup-form" class="lookup-form">
+        <label for="lookup-input">在线翻译 · 单词、词组或句子</label>
+        <div class="lookup-controls"><textarea id="lookup-input" rows="2" autocomplete="off" spellcheck="false" maxlength="500" placeholder="输入或粘贴要翻译的内容" aria-label="输入或粘贴要翻译的内容" required></textarea><button id="lookup-submit" type="submit">翻译</button></div>
+      </form>
+      <div class="toolbar" aria-label="收藏夹操作">
+        <button id="select-toggle" type="button">多选</button>
+        <button id="select-all" type="button" hidden>全选</button>
+        <button id="delete" class="danger" type="button" disabled>删除</button>
+        <button id="export" type="button">导出 CSV</button>
+        <button id="open-pdf-reader" type="button" title="打开词芽 PDF 阅读器" aria-label="打开词芽 PDF 阅读器">阅读 PDF</button>
+        <label class="list-notes-toggle" title="在有笔记的收藏条目下显示已保存的笔记"><input id="show-list-notes" type="checkbox" role="switch"><span>显示笔记</span></label>
+      </div>
+      <p id="selection-count" class="selection-count" hidden></p>
+      <div id="list" class="word-list"></div>
+      <div id="empty" class="empty" hidden>
+        <span class="empty-icon" aria-hidden="true">✦</span>
+        <h2 id="empty-title">还没有收藏的单词</h2>
+        <p id="empty-message">划选网页文字、右键翻译，或在上方输入内容后收藏。</p>
+      </div>
+    </section>
+
+    <section id="settings-view" hidden aria-label="词芽设置">
+      <button id="settings-back" class="back" type="button">← 返回收藏夹</button>
+      <section class="preferences work-mode-preferences" aria-labelledby="work-mode-title">
+        <h2 id="work-mode-title">工作模式</h2>
+        <fieldset class="work-mode-options">
+          <legend class="visually-hidden">选择全局工作模式</legend>
+          <label class="work-mode-card"><input id="mode-translate" name="work-mode" type="radio" value="translate" checked><span><strong>翻译模式</strong><small>划词翻译、AI 查询、收藏笔记与跨网页高亮。</small></span></label>
+          <label class="work-mode-card"><input id="mode-highlight" name="work-mode" type="radio" value="highlight"><span><strong>仅高亮模式</strong><small>仅在当前网页标记选区，不保存在收藏夹中。</small></span></label>
+          <label class="work-mode-card"><input id="mode-silent" name="work-mode" type="radio" value="silent"><span><strong>静默模式</strong><small>停止网页弹卡、高亮与 API 请求，保留全部历史数据。</small></span></label>
+        </fieldset>
+        <p id="work-mode-status" role="status" hidden></p>
+      </section>
+      <section class="preferences" aria-label="查词设置">
+        <div id="selection-translation-settings">
+        <div class="page-setting">
+          <label class="switch-row"><input id="page-auto-translate" type="checkbox" checked disabled><span>当前网站自动弹出翻译卡片</span></label>
+          <p id="page-auto-translate-status" hidden></p>
+          <p>关闭后此网站划词不再自动弹窗，右键翻译与收藏高亮不受影响。</p>
+        </div>
+        <label class="switch-row"><input id="auto-chinese" type="checkbox"><span>中文划词自动弹出翻译卡片</span></label>
+        <p>开启后，选中中文也会自动弹出翻译卡片</p>
+        </div>
+        <label class="theme-row" for="ui-theme"><span>界面模式</span><select id="ui-theme" aria-label="词芽界面模式"><option value="light">浅色模式</option><option value="dark" selected>深色模式</option></select></label>
+        <label class="font-size-row" for="font-size"><span>界面字号</span><select id="font-size" aria-label="词芽界面字号"><option value="72">小 · 80%</option><option value="81">较小 · 90%</option><option value="90" selected>标准 · 100%</option><option value="99">较大 · 110%</option><option value="108">大 · 120%</option></select></label>
+        <div id="favorite-highlight-settings" class="highlight-preferences" role="group" aria-label="收藏重现外观">
+          <h3 class="appearance-title">收藏重现</h3>
+          <div class="highlight-color-row"><label for="highlight-color">收藏重现颜色</label><input id="highlight-color" type="color" value="#d9f2b7"><button id="reset-highlight" type="button">恢复默认</button></div>
+          <div class="highlight-opacity-row"><label for="highlight-opacity">高亮不透明度</label><input id="highlight-opacity" type="range" min="0" max="100" step="5" value="100" title="0% 完全透明，100% 不透明"><output id="highlight-opacity-value" for="highlight-opacity">100%</output></div>
+          <p class="highlight-preview-line">预览：<span id="highlight-preview">选中文字</span></p>
+          <p id="highlight-status" class="highlight-status" role="status" hidden></p>
+        </div>
+        <div id="page-highlight-settings" class="highlight-preferences" role="group" aria-label="选区标记外观">
+          <h3 class="appearance-title">选区标记</h3>
+          <div class="highlight-color-row"><label for="page-highlight-color">选区标记颜色</label><input id="page-highlight-color" type="color" value="#d9f2b7"><button id="reset-page-highlight" type="button">恢复默认</button></div>
+          <div class="highlight-opacity-row"><label for="page-highlight-opacity">高亮不透明度</label><input id="page-highlight-opacity" type="range" min="0" max="100" step="5" value="100"><output id="page-highlight-opacity-value" for="page-highlight-opacity">100%</output></div>
+          <p class="highlight-preview-line">预览：<span id="page-highlight-preview">选中文字</span></p>
+          <p id="page-highlight-status" class="highlight-status" role="status" hidden></p>
+        </div>
+        <details id="disabled-pages"><summary>管理关闭弹窗的网页 <span id="disabled-pages-count"></span></summary><div id="disabled-pages-list"></div></details>
+        <details id="paused-sites"><summary>管理静默的网站 <span id="paused-count"></span></summary><div id="paused-sites-list"></div></details>
+      </section>
+      <section class="preferences ai-preferences" aria-label="API 服务设置">
+        <h2>API服务</h2>
+        <label class="switch-row"><input id="ai-enabled" type="checkbox" role="switch"><span>启用 AI 翻译</span></label>
+        <p>仅在勾选时调用模型，API Key 保存在本地浏览器中，请勿在公共设备上保存。</p>
+        <label for="ai-provider">模型服务商</label><select id="ai-provider"></select>
+        <label for="ai-key">API Key</label><input id="ai-key" type="password" autocomplete="off" placeholder="输入新密钥；留空则保留已保存的密钥">
+        <label for="ai-model">Model ID</label><input id="ai-model" type="text" autocomplete="off" spellcheck="false">
+        <details><summary>高级参数与备用模型</summary>
+          <label for="ai-base-url">Base URL</label><input id="ai-base-url" type="url" spellcheck="false">
+          <label for="ai-fallback-provider">备用服务商</label><select id="ai-fallback-provider"></select>
+          <label for="ai-fallback-model">备用 Model ID</label><input id="ai-fallback-model" type="text" spellcheck="false" placeholder="可留空">
+          <p>备用模型不会自动调用；使用前会再次确认可能产生的费用。</p>
+        </details>
+        <div class="ai-setting-actions"><button id="ai-save-settings" type="button">保存API设置</button><button id="ai-test" type="button">测试连接</button><button id="ai-clear-key" type="button">删除此服务商密钥</button></div>
+        <p id="ai-settings-status" role="status"></p>
+      </section>
+    </section>
+
+    <section id="detail-view" hidden aria-label="单词详情">
+      <button id="back" class="back" type="button">← 返回收藏夹</button>
+      <article class="detail-card">
+        <div class="detail-heading"><div><span id="detail-label" class="detail-label">收藏单词</span><h2 id="detail-word"></h2><p id="detail-phonetic" class="detail-phonetic"></p></div><button id="detail-speak" class="speak large" type="button" aria-label="播放读音" title="播放读音">♪</button></div>
+        <div id="audio-options" class="audio-options"></div>
+        <p id="detail-status" class="detail-status" role="status" hidden></p>
+        <div id="translation-section" class="detail-section"><span class="detail-label">翻译结果</span><p id="detail-meaning" class="detail-meaning"></p><button id="edit-meaning" class="text-button" type="button">编辑译文</button>
+          <form id="meaning-form" hidden><textarea id="meaning-input" maxlength="1500" rows="3" aria-label="译文" required></textarea><div class="form-actions"><button type="submit" class="primary">保存</button><button id="cancel-edit" type="button">取消</button></div></form>
+        </div>
+        <section id="detail-ai-section" class="detail-section"><h3>AI 语境翻译</h3><div id="detail-ai-result" class="ai-result" hidden></div><div class="ai-detail-actions"><button id="detail-ai-generate" type="button">生成 AI 内容</button><select id="detail-ai-model" aria-label="临时选择 AI 模型"></select><button id="detail-ai-fallback" type="button" hidden>使用备用模型重试</button></div><p id="detail-ai-status" role="status"></p></section>
+        <section id="local-senses-section" class="detail-section" hidden><h3>简明释义 <small>ECDICT</small></h3><div id="local-senses"></div></section>
+        <section id="dictionary-senses-section" class="detail-section" hidden><h3>英英释义 <small>Free Dictionary API</small></h3><div id="dictionary-senses"></div></section>
+        <p id="detail-definition" class="detail-definition" hidden></p>
+        <button id="detail-save" class="detail-save" type="button"></button>
+        <div id="detail-highlight-setting" class="detail-highlight-setting" hidden><label class="switch-row"><input id="detail-highlight" type="checkbox" role="switch" aria-describedby="detail-highlight-hint"><span>在网页中高亮此收藏</span></label><p id="detail-highlight-hint">关闭后仍保留收藏和笔记。</p></div>
+        <div id="detail-actions" class="detail-actions" hidden><button id="detail-source" class="detail-source" type="button" disabled>↗ 返回收藏页面</button><button id="detail-delete" class="detail-delete" type="button" hidden>删除这条收藏</button></div>
+        <p id="source-hint" class="source-hint" hidden></p>
+        <section class="detail-section note-section"><label for="note-input">我的笔记</label><textarea id="note-input" maxlength="3000" rows="4" placeholder="记录记忆方法、用法或自己的例句"></textarea><button id="save-note" type="button">保存笔记</button><p id="note-hint">收藏后即可添加笔记。</p></section>
+      </article>
+      <div id="examples-heading" class="examples-heading"><h3>例句</h3><span id="example-count"></span></div>
+      <div id="examples" class="examples"></div>
+      <div id="corpus-heading" class="examples-heading"><h3>双语例句</h3><span>Tatoeba 开放语料</span></div>
+      <div id="corpus-examples" class="examples"></div>
+    </section>
+    <p id="toast" class="toast" role="status" hidden></p>
+  </main>
+</body>
+</html>

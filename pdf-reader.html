@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>词芽 PDF 阅读器</title>
+  <link rel="stylesheet" href="pdf-reader.css">
+  <script src="matcher.js" defer></script>
+  <script src="browser-translate.js" defer></script>
+  <script src="ai-view.js" defer></script>
+  <script src="content.js" defer></script>
+  <script type="module" src="pdf-reader.mjs"></script>
+</head>
+<body>
+  <header class="reader-header">
+    <div><strong>✦ 词芽 PDF 阅读器</strong><span id="file-name">本地阅读 · 划选查词</span></div>
+  </header>
+  <input id="file-input" type="file" accept="application/pdf,.pdf" hidden>
+  <nav class="reader-toolbar" aria-label="PDF 阅读控制">
+    <button id="previous-page" type="button" disabled>上一页</button>
+    <label>第 <input id="page-number" type="number" min="1" value="1" disabled> / <span id="page-count">0</span> 页</label>
+    <button id="next-page" type="button" disabled>下一页</button>
+    <span class="toolbar-spacer"></span>
+    <button id="zoom-out" type="button" aria-label="缩小" disabled>−</button>
+    <span id="zoom-label">125%</span>
+    <button id="zoom-in" type="button" aria-label="放大" disabled>＋</button>
+  </nav>
+  <p id="reader-status" role="status">选择本地 PDF 后，可在文字上划选并查看词芽翻译卡片。文件仅在本机解析。</p>
+  <main id="reader-area">
+    <button id="reader-empty" type="button">选择 PDF，或将 PDF 文件拖到这里</button>
+    <div id="page-shell" hidden><canvas id="pdf-canvas"></canvas><div id="pdf-text-layer" class="textLayer"></div></div>
+  </main>
+</body>
+</html>

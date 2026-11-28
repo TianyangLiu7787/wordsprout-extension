@@ -1,0 +1,11 @@
+{
+  "extensionName": {
+    "message": "WordSprout"
+  },
+  "extensionDescription": {
+    "message": "Select text to translate, save words and notes, and read local PDFs. The interface is in Simplified Chinese."
+  },
+  "actionTitle": {
+    "message": "Open WordSprout collection"
+  }
+}

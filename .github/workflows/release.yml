@@ -1,0 +1,56 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wordsprout-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check version and release notes
+        id: version
+        shell: bash
+        run: |
+          VERSION=$(node -p 'require("./manifest.json").version')
+          TAG="v$VERSION"
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "$TAG" ]]; then
+            echo "Tag does not match manifest.json" >&2
+            exit 1
+          fi
+          test -s "docs/releases/$TAG.md"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Run tests
+        run: node --test tests/*.test.js
+      - name: Package extension
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: python3 tools/package-release.py --version "$VERSION"
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$TAG" \
+            "dist/WordSprout-Edge-Store-v$VERSION.zip" \
+            "dist/WordSprout-Edge-Store-v$VERSION.zip.sha256" \
+            --target "$GITHUB_SHA" \
+            --title "词芽 $TAG" \
+            --notes-file "docs/releases/$TAG.md"

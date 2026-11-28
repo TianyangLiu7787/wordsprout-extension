@@ -1,0 +1,48 @@
+:root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; color: #183d35; background: #e9eeeb; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid #5baa81; outline-offset: 2px; }
+[hidden] { display: none !important; }
+.reader-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 67px; padding: 10px 22px; background: #174b39; color: #fff; }
+.reader-header strong { display: block; font-size: 18px; }
+.reader-header span { display: block; max-width: 65vw; overflow: hidden; margin-top: 3px; color: #d3e8da; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.reader-header button { flex: none; padding: 8px 13px; border: 1px solid #bfe0c5; border-radius: 9px; background: #ecf6ec; color: #215c40; font-size: 13px; font-weight: 650; }
+.reader-toolbar { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 7px 18px; border-bottom: 1px solid #d5e1d8; background: #fff; }
+.reader-toolbar button { padding: 6px 10px; border: 1px solid #cfdfd3; border-radius: 7px; background: #fff; color: #285e45; font-size: 12px; }
+.reader-toolbar button:disabled { opacity: .45; cursor: default; }
+.reader-toolbar label, #zoom-label { color: #557467; font-size: 12px; white-space: nowrap; }
+.reader-toolbar input { width: 48px; padding: 5px; border: 1px solid #d6e3d8; border-radius: 6px; color: #285e45; text-align: center; }
+.toolbar-spacer { flex: 1; }
+#reader-status { min-height: 24px; margin: 0; padding: 8px 20px; background: #f7faf7; color: #617969; font-size: 12px; }
+#reader-area { display: flex; justify-content: center; min-height: calc(100vh - 140px); padding: 24px 16px 50px; overflow: auto; }
+#reader-area.dragging { background: #dcefe1; }
+#reader-empty { align-self: flex-start; width: min(600px, 100%); margin-top: 14vh; padding: 45px 24px; border: 2px dashed #a8c6ad; border-radius: 16px; background: #f8fbf7; color: #6d8b75; font-size: 16px; text-align: center; cursor: pointer; }
+#reader-empty:hover { border-color: #77a985; background: #eff7ef; }
+#reader-empty:disabled { cursor: wait; }
+#page-shell { position: relative; flex: none; background: #fff; box-shadow: 0 8px 34px rgba(16, 46, 28, .15); }
+#pdf-canvas { display: block; }
+
+/* Text-layer positioning adapted from Mozilla PDF.js, Apache-2.0; see vendor/package/LICENSE. */
+.textLayer { position: absolute; inset: 0; overflow: clip; z-index: 1; line-height: 1; letter-spacing: normal; word-spacing: normal; text-align: initial; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { position: absolute; color: transparent; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgb(32 119 191 / .3); color: transparent; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
+@media (max-width: 560px) { .reader-header { padding: 10px 12px; } .reader-toolbar { gap: 4px; padding: 7px 8px; } .reader-toolbar button { padding: 6px; } #reader-area { justify-content: flex-start; } }
+
+:root[data-theme="dark"] { color-scheme: dark; background: #242424; color: #e8e8e8; }
+:root[data-theme="dark"] .reader-header { background: #303b36; }
+:root[data-theme="dark"] .reader-header span { color: #c1cec5; }
+:root[data-theme="dark"] .reader-toolbar,
+:root[data-theme="dark"] #reader-status { background: #303030; border-color: #484848; color: #b9c5bc; }
+:root[data-theme="dark"] .reader-toolbar button,
+:root[data-theme="dark"] .reader-toolbar input,
+:root[data-theme="dark"] .reader-header button { background: #3b3b3b; border-color: #5c5c5c; color: #e0eee3; }
+:root[data-theme="dark"] .reader-toolbar label,
+:root[data-theme="dark"] #zoom-label { color: #b9c5bc; }
+:root[data-theme="dark"] #reader-empty { background: #303030; border-color: #5d7162; color: #c6d2c9; }
+:root[data-theme="dark"] #reader-empty:hover { background: #383e39; border-color: #83ab8d; }
+:root[data-theme="dark"] #reader-area.dragging { background: #35483a; }
