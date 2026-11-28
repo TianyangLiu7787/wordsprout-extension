@@ -1,9 +1,5 @@
 # 词芽 · WordSprout
 
-让生词，在阅读里反复遇见。
-
-面向中文使用者的英文阅读扩展。网页划词查释义，保存生词和笔记，再在后续阅读中遇见收藏词。
-
 [Edge 商店安装](https://microsoftedge.microsoft.com/addons/detail/%E8%AF%8D%E8%8A%BD-%C2%B7-wordsprout/eeaafchddnkndodebmeclpdlnnfokimg) · [产品介绍](https://ciya-wordsprout.rth1.xyz/) · [版本下载](https://github.com/TianyangLiu7787/wordsprout-extension/releases) · [更新记录](CHANGELOG.md) · [开发日志](docs/devlog/README.md)
 
 ## 功能
@@ -28,7 +24,7 @@
   </tr>
 </table>
 
-## 三种工作模式
+## 工作模式
 
 | 模式 | 用途 |
 | --- | --- |
