@@ -21,6 +21,8 @@ AI 服务商 API Key 保存在扩展本地存储，不加入收藏、CSV 或云�
 
 邮箱登录与同步是可选功能。未登录可以继续使用本地功能。申请登录验证码时，邮箱地址由词芽后端处理，并交给 Resend 发送邮件。后端保存验证码摘要、有效期和尝试次数，不保存明文验证码。
 
+v1.9.0 的线上服务使用 Resend 测试发信域名。只有词芽维护者在 Resend 注册时使用的邮箱可以收到真实验证码并注册词芽账号。向其他邮箱开放前需要验证发信域名。
+
 登录后，词芽将收藏词汇、释义、例句、笔记、收藏来源链接及普通网页手动标记同步到 Cloudflare Workers 和 D1。手动标记包括网页 URL、选中文字、相邻文字、文档路径和字符位置，用于在同一网页恢复标记。这些数据按账号隔离。
 
 首次登录会合并本地与云端数据。开启自动同步后，修改会在后台同步；关闭后仍可手动同步。所有网页匹配优先读取本地缓存。API Key、AI 服务配置、生成的 AI 内容、设备工作模式和界面配色不参与同步。
@@ -54,6 +56,8 @@ Provider API keys are stored in local extension storage and are excluded from sa
 ## Optional email accounts and sync
 
 Email sign-in is optional. The backend processes the email address and uses Resend to deliver login codes. It stores a code digest, expiration time, and attempt count, not the plaintext code.
+
+The hosted service in v1.9.0 uses a Resend test sender domain. Only the email address used to register the maintainer’s Resend account can receive a real code and register a WordSprout account. Registration with other addresses requires a verified sending domain.
 
 After sign-in, vocabulary, meanings, examples, notes, source links, and supported webpage marks are synced through Cloudflare Workers and D1. Marks include the page URL, selected text, surrounding text, DOM paths, and character positions. Server queries are scoped to the authenticated account.
 
