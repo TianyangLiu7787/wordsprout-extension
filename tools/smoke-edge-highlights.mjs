@@ -1,3 +1,4 @@
+import { findWordSprout } from './find-edge-extension.mjs';
 // Optional real Edge regression check for dynamically rendered reader passages.
 // Pass --extension-root=dist/WordSprout-Edge-v1.4.0 to compare an older build.
 import fs from "node:fs/promises";
@@ -72,14 +73,14 @@ try {
     if (result.error) request.reject(new Error(JSON.stringify(result.error)));
     else request.resolve(result.result);
   };
-  const worker = await waitFor(async () => (await send("Target.getTargets")).targetInfos.find(
-    (target) => target.type === "service_worker" && target.url.startsWith("chrome-extension://") && target.url.endsWith("/background.js")));
-  const workerSession = (await send("Target.attachToTarget", { targetId: worker.targetId, flatten: true })).sessionId;
+  const manifest = JSON.parse(await fs.readFile(path.join(root, 'manifest.json'), 'utf8'));
+  const worker = await waitFor(() => findWordSprout(send, manifest.version));
+  const workerSession = worker.sessionId;
   await send("Runtime.enable", {}, workerSession);
   const panelTarget = await send("Target.createTarget", { url: new URL("sidepanel.html", worker.url).href, background: true });
   const panelSession = (await send("Target.attachToTarget", { targetId: panelTarget.targetId, flatten: true })).sessionId;
   await waitFor(() => evaluate(workerSession, "typeof chrome !== 'undefined' && !!chrome.storage"), 30000);
-  await evaluate(workerSession, "chrome.storage.local.set({favorites:{rugged:{text:'rugged',meaning:'崎岖的'}},pausedSites:{'127.0.0.1':true}})");
+  await evaluate(workerSession, "chrome.storage.local.set({workMode:'translate',favorites:{rugged:{text:'rugged',meaning:'崎岖的'}},pausedSites:{'127.0.0.1':true}})");
   const target = await send("Target.createTarget", { url });
   const pageSession = (await send("Target.attachToTarget", { targetId: target.targetId, flatten: true })).sessionId;
   await waitFor(() => evaluate(pageSession, "document.readyState==='complete' && !!document.querySelector('#passage')"));
@@ -110,13 +111,13 @@ try {
   await waitFor(() => evaluate(panelSession, "document.readyState==='complete' && !!document.querySelector('#highlight-color')"));
   await send("Page.bringToFront", {}, panelSession);
   await evaluate(panelSession, "(() => { document.querySelector('#open-settings').click(); const color=document.querySelector('#highlight-color'); color.value='#ff6600'; color.dispatchEvent(new Event('input',{bubbles:true})); const opacity=document.querySelector('#highlight-opacity'); opacity.value='35'; opacity.dispatchEvent(new Event('input',{bubbles:true})); })()");
-  await waitFor(() => evaluate(panelSession, "document.querySelector('#highlight-status')?.textContent==='设置已保存'"), 2000).catch(() => false);
+  await waitFor(() => evaluate(workerSession, "(async()=>{const s=await chrome.storage.local.get(['highlightColor','highlightOpacity']);return s.highlightColor==='#ff6600'&&s.highlightOpacity===35})()"));
   check("Picker input saves the color without requiring a change event",
     await evaluate(workerSession, "(async () => (await chrome.storage.local.get('highlightColor')).highlightColor)()"), "#ff6600");
   check("Settings input applies color and opacity to the real web page",
     await evaluate(pageSession, "getComputedStyle(window.originalSavedMark).backgroundColor"), "rgba(255, 102, 0, 0.35)");
-  check("The settings show a save confirmation",
-    await evaluate(panelSession, "document.querySelector('#highlight-status')?.textContent"), "设置已保存");
+  check("Successful appearance saves remain quiet",
+    await evaluate(panelSession, "document.querySelector('#highlight-status')?.textContent"), "");
   check("Color and opacity update the open page without replacing its text nodes",
     await evaluate(pageSession, "window.originalSavedMark===document.querySelector('#passage [data-wordsprout-highlight]')"), true);
   await evaluate(panelSession, "(() => { const opacity=document.querySelector('#highlight-opacity'); opacity.value='0'; opacity.dispatchEvent(new Event('input',{bubbles:true})); })()");
@@ -152,16 +153,16 @@ try {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 850, deviceScaleFactor: 1, mobile: false }, panelSession);
     check("Favorite rows fill the available width at " + width,
       await evaluate(panelSession, "Math.round(document.querySelector('.word-row').getBoundingClientRect().width)"), width - 28);
-    for (const fontSize of [70, 100, 150]) {
+    for (const fontSize of [72, 90, 108]) {
       await evaluate(workerSession, "chrome.storage.local.set({fontSize:" + fontSize + "})");
       await waitFor(() => evaluate(panelSession, "document.documentElement.style.getPropertyValue('--font-scale')===" + JSON.stringify(String(fontSize / 100))));
       check("Voice buttons fit at width " + width + " and font " + fontSize,
         await evaluate(panelSession, "[...document.querySelectorAll('.word-row .speak')].every(button=>{const r=button.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=29})"), true);
     }
   }
-  await evaluate(workerSession, "chrome.storage.local.set({fontSize:100})");
+  await evaluate(workerSession, "chrome.storage.local.set({fontSize:90})");
   await send("Emulation.setDeviceMetricsOverride", { width: 280, height: 850, deviceScaleFactor: 1, mobile: false }, panelSession);
-  await waitFor(() => evaluate(panelSession, "document.documentElement.style.getPropertyValue('--font-scale')==='1'"));
+  await waitFor(() => evaluate(panelSession, "document.documentElement.style.getPropertyValue('--font-scale')==='0.9'"));
   const screenshot = await send("Page.captureScreenshot", { format: "png" }, panelSession);
   const preview = path.join(os.tmpdir(), "wordsprout-compact-list.png");
   await fs.writeFile(preview, Buffer.from(screenshot.data, "base64"));
@@ -171,6 +172,12 @@ try {
     await evaluate(panelSession, "document.querySelector('#ai-provider').options.length"), 9);
   check("AI stays off until configured",
     await evaluate(panelSession, "document.querySelector('#ai-enabled').checked"), false);
+  if (await evaluate(panelSession, "!!document.querySelector('#account-signed-out')")) {
+    check("The account module renders without a login or network request",
+      await evaluate(panelSession, "document.querySelector('#account-signed-out').hidden===false && document.querySelector('#account-error').hidden===true"), true);
+    check("Account state never returns a session token to its UI",
+      await evaluate(panelSession, "(async()=>{const r=await chrome.runtime.sendMessage({type:'SYNC_STATE'});return r.ok && !('token' in r.data) && r.data.user===null})()"), true);
+  }
   for (const width of [220, 280, 430]) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 850, deviceScaleFactor: 1, mobile: false }, panelSession);
     check("Settings fill the available width at " + width,
@@ -179,11 +186,11 @@ try {
       await evaluate(panelSession, "document.documentElement.scrollWidth<=innerWidth"), true);
   }
   await send("Emulation.setDeviceMetricsOverride", { width: 220, height: 850, deviceScaleFactor: 1, mobile: false }, panelSession);
-  await evaluate(workerSession, "chrome.storage.local.set({fontSize:150})");
-  await waitFor(() => evaluate(panelSession, "document.documentElement.style.getPropertyValue('--font-scale')==='1.5'"));
+  await evaluate(workerSession, "chrome.storage.local.set({fontSize:108})");
+  await waitFor(() => evaluate(panelSession, "document.documentElement.style.getPropertyValue('--font-scale')==='1.08'"));
   check("Large settings text does not overflow a narrow sidebar",
     await evaluate(panelSession, "document.documentElement.scrollWidth<=innerWidth"), true);
-  await evaluate(workerSession, "chrome.storage.local.set({fontSize:100})");
+  await evaluate(workerSession, "chrome.storage.local.set({fontSize:90})");
   await send("Emulation.setDeviceMetricsOverride", { width: 280, height: 850, deviceScaleFactor: 1, mobile: false }, panelSession);
   await waitFor(() => evaluate(panelSession, "document.documentElement.dataset.theme==='dark' && getComputedStyle(document.documentElement).backgroundColor==='rgb(36, 36, 36)'"));
   check("Dark mode is stored for every extension view", await evaluate(workerSession, "(async ()=>(await chrome.storage.local.get('uiTheme')).uiTheme)()"), "dark");

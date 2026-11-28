@@ -54,8 +54,30 @@ try {
       await fs.mkdir(path.join(root, 'previews'), { recursive: true });
       await fs.writeFile(path.join(root, 'previews', `settings-${width}-${size}.png`), Buffer.from(shot.data, 'base64'));
     }
+    for (const accountState of ['form', 'signed-in']) {
+      await evaluate(sessionId, `document.querySelector('#account-signed-out').hidden=${accountState === 'signed-in'};document.querySelector('#account-signed-in').hidden=${accountState !== 'signed-in'};document.querySelector('#account-login-form').hidden=false;document.querySelector('#account-open-login').hidden=true;document.querySelector('#account-email-label').textContent='long.email.address.for.a.mobile.user@outlook.com';document.querySelector('#account-sync-status').textContent='11/28 20:31';`);
+      const accountOverflow = await evaluate(sessionId, `document.documentElement.scrollWidth>document.documentElement.clientWidth+1 || [...document.querySelectorAll('.account-sync input,.account-sync button')].some(e=>e.getBoundingClientRect().width && e.getBoundingClientRect().right>document.documentElement.clientWidth+1)`);
+      if (accountOverflow) throw new Error('Account overflow: '+[width,size,theme,accountState].join('/'));
+      if (width===360 && size===100 && theme==='dark') {
+        const rect = await evaluate(sessionId, `(()=>{const r=document.querySelector('.account-sync').getBoundingClientRect();return {x:0,y:Math.max(0,r.top-8),width:360,height:r.height+16,scale:1}})()`);
+        const preview = await send('Page.captureScreenshot',{format:'png',clip:rect,captureBeyondViewport:true},sessionId);
+        await fs.writeFile(path.join(root,'previews','account-sync-'+accountState+'.png'),Buffer.from(preview.data,'base64'));
+      }
+    }
     checks++;
   }
   if (controlWidths.at(-1).height <= controlWidths[0].height || controlWidths.at(-1).padding <= controlWidths[0].padding) throw new Error('Controls and spacing did not scale');
-  console.log(`${checks} settings layouts passed: 280/360/640px, all five font sizes, light/dark, advanced settings expanded.`);
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1},sessionId);
+  for (const width of [320,360,412]) for (const accountState of ['form','signed-in']) {
+    await send('Emulation.setDeviceMetricsOverride',{width,height:780,deviceScaleFactor:1,mobile:true},sessionId);
+    await evaluate(sessionId, `document.documentElement.style.setProperty('--font-scale','.9');document.documentElement.dataset.theme='dark';document.querySelector('#account-signed-out').hidden=${accountState==='signed-in'};document.querySelector('#account-signed-in').hidden=${accountState!=='signed-in'};document.querySelector('#account-login-form').hidden=false;`);
+    const bad=await evaluate(sessionId, `document.documentElement.scrollWidth>document.documentElement.clientWidth+1`);
+    if(bad)throw Error('Touch account layout overflow at '+width);
+    if(width===360) {
+      const rect=await evaluate(sessionId, `(()=>{const r=document.querySelector('.account-sync').getBoundingClientRect();return {x:0,y:Math.max(0,r.top-8),width:360,height:r.height+16,scale:1}})()`);
+      const shot=await send('Page.captureScreenshot',{format:'png',clip:rect,captureBeyondViewport:true},sessionId);
+      await fs.writeFile(path.join(root,'previews','account-mobile-'+accountState+'.png'),Buffer.from(shot.data,'base64'));
+    }
+  }
+  console.log(`${checks} settings layouts passed: 280/360/640px, all five font sizes, light/dark, advanced settings expanded; account login form and signed-in row checked.`);
 } finally { socket?.close(); browser.kill(); server.close(); }
