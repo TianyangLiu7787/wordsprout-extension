@@ -50,8 +50,41 @@
     } catch { return null; }
   }
 
+  // Responsive layouts can change DOM paths. Imported marks may relocate only
+  // when the selected quote and its context identify exactly one safe range.
+  function restorePortable(anchor, doc, cache = {}) {
+    const exact = restore(anchor, doc);
+    if (exact) return exact;
+    if (!cache.nodes) {
+      const walker = doc.createTreeWalker(doc.body, 4), nodes = [];
+      let text = "", node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement?.closest(EXCLUDED)) continue;
+        nodes.push({ node, offset: text.length }); text += node.textContent;
+      }
+      cache.nodes = nodes; cache.text = text;
+    }
+    const { nodes, text } = cache;
+    let index = -1, found = null;
+    const prefix = anchor.prefix.slice(-32), suffix = anchor.suffix.slice(0, 32);
+    while ((index = text.indexOf(anchor.text, index + 1)) !== -1) {
+      const end = index + anchor.text.length;
+      if (prefix && !text.slice(0, index).endsWith(prefix)) continue;
+      if (suffix && !text.slice(end).startsWith(suffix)) continue;
+      const startNode = nodes.find(item => index >= item.offset && index < item.offset + item.node.length);
+      const endNode = nodes.find(item => end > item.offset && end <= item.offset + item.node.length);
+      if (!startNode || !endNode) continue;
+      const range = doc.createRange();
+      range.setStart(startNode.node, index - startNode.offset); range.setEnd(endNode.node, end - endNode.offset);
+      if (!capture(range, doc)) continue;
+      if (found) return null;
+      found = range;
+    }
+    return found;
+  }
+
   function create({ doc = document, win = window, send, getMode, getAppearance, getTheme, pageKeyFor }) {
-    let records = [], ranges = new Map(), pending = null, menuPending = null, selectedId = null;
+    let records = [], ranges = new Map(), pending = null, menuPending = null, selectedId = null, overlay;
     let lastPage = "", lastMode, generation = 0, host, shadow, style, observer, timer, busy = false;
     const pageKey = () => pageKeyFor(win.location.href);
     const supported = () => Boolean(win.CSS?.highlights && win.Highlight);
@@ -66,13 +99,18 @@
       host.hidden = true;
       // An explicit display rule is needed because page CSS can override hidden.
       shadow = host.attachShadow({ mode: "open" });
-      shadow.innerHTML = `<style>:host([hidden]){display:none!important}*{box-sizing:border-box}button{font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;border:1px solid #DDE7DF;border-radius:6px;background:#FAFCFA;color:#315B4D;color-scheme:light;box-shadow:0 2px 10px #0001}button:hover{background:#F0F6F1}button:focus-visible{outline:2px solid #58a87c;outline-offset:2px}.add{width:24px;height:24px;padding:0;font-size:14px}.remove{padding:6px 10px;white-space:nowrap;color:#000}.message{display:block;max-width:230px;padding:6px 10px;border-radius:6px;background:#303b36;color:#eef8f0;font:12px/1.5 sans-serif}[hidden]{display:none!important}</style><button class="add" type="button" aria-label="添加网页高亮" title="添加网页高亮">🎨</button><button class="remove" type="button">删除高亮</button><span class="message" role="status" hidden></span>`;
+      shadow.innerHTML = `<style>:host([hidden]){display:none!important}*{box-sizing:border-box}button{font:12px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;border:1px solid #DDE7DF;border-radius:6px;background:#FAFCFA;color:#315B4D;color-scheme:light;box-shadow:0 2px 10px #0001}button:hover{background:#F0F6F1}button:focus-visible{outline:2px solid #58a87c;outline-offset:2px}.add{width:24px;height:24px;padding:0;font-size:14px}@media(pointer:coarse){.add{width:44px;height:44px;font-size:20px}.remove{min-height:44px}}.remove{padding:6px 10px;white-space:nowrap;color:#000}.message{display:block;max-width:230px;padding:6px 10px;border-radius:6px;background:#303b36;color:#eef8f0;font:12px/1.5 sans-serif}[hidden]{display:none!important}</style><button class="add" type="button" aria-label="添加网页高亮" title="添加网页高亮">🎨</button><button class="remove" type="button">删除高亮</button><span class="message" role="status" hidden></span>`;
       host.addEventListener("pointerdown", event => event.preventDefault());
       shadow.querySelector(".add").addEventListener("click", () => add().catch(error => notify(error.message)));
       shadow.querySelector(".remove").addEventListener("click", () => remove().catch(error => notify(error.message)));
       doc.documentElement.append(host);
     }
     function position(rect, width, height) {
+      if (root.WordSproutTouch?.isTouch(win)) {
+        const point = root.WordSproutTouch.position(rect, win, Math.max(44, width));
+        host.style.setProperty("left", point.left + "px", "important");
+        host.style.setProperty("top", point.top + "px", "important"); return;
+      }
       const left = Math.max(8, Math.min(rect.right, win.innerWidth - width - 8));
       const top = rect.bottom + 6 + height <= win.innerHeight - 8 ? rect.bottom + 6 : Math.max(8, rect.top - height - 6);
       host.style.setProperty("left", left + "px", "important");
@@ -92,10 +130,26 @@
     function paint() {
       win.CSS?.highlights?.delete(NAME);
       ranges.clear();
-      if (getMode() !== "highlight" || !supported() || lastPage !== pageKey()) return;
+      if (getMode() !== "highlight" || lastPage !== pageKey()) return;
+      const portableCache = {};
       for (const record of records) {
-        const range = restore(record.anchor, doc);
+        const range = record.portable ? restorePortable(record.anchor, doc, portableCache) : restore(record.anchor, doc);
         if (range) ranges.set(record.id, range);
+      }
+      if (!supported()) {
+        if (!overlay) {
+          overlay = doc.createElement("div"); overlay.setAttribute("data-wordsprout-root", "range-overlay");
+          overlay.style.cssText = "all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483639!important";
+          overlay.attachShadow({ mode: "open" }); doc.documentElement.append(overlay);
+        }
+        overlay.shadowRoot.replaceChildren();
+        for (const range of ranges.values()) for (const rect of range.getClientRects()) {
+          if (!rect.width || rect.bottom < 0 || rect.top > win.innerHeight) continue;
+          const mark = doc.createElement("span");
+          mark.style.cssText = `position:absolute;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:${getAppearance().background};pointer-events:none;opacity:.6`;
+          overlay.shadowRoot.append(mark);
+        }
+        return;
       }
       if (!style) {
         style = doc.createElement("style"); style.setAttribute("data-wordsprout-root", "page-selection-style");
@@ -119,6 +173,7 @@
         generation++; lastMode = mode; lastPage = ""; pending = menuPending = null;
         hide(); clearTimeout(timer); observer?.disconnect(); win.CSS?.highlights?.delete(NAME); ranges.clear();
         style?.remove(); style = null;
+        overlay?.remove(); overlay = null;
         return;
       }
       if (mode !== lastMode || key !== lastPage) {
@@ -147,7 +202,6 @@
     async function add(expectedText) {
       if (getMode() !== "highlight") throw new Error("请切换到仅高亮模式后添加标记");
       if (busy) return;
-      if (!supported()) throw new Error("当前浏览器不支持选区高亮，请更新 Edge 后重试");
       const target = expectedText ? menuPending : pending;
       if (!target || target.page !== pageKey() || !restore(target.anchor, doc) || (expectedText && target.anchor.text.trim() !== expectedText.trim())) {
         throw new Error("选区已失效，请重新选中文字后添加高亮");
@@ -180,6 +234,10 @@
     doc.addEventListener("selectionchange", () => {
       if (getMode() === "highlight" && win.getSelection()?.isCollapsed && !busy && !selectedId) { pending = null; hide(); }
     });
+    root.WordSproutTouch?.watch(doc, win, target => {
+      if (getMode() !== "highlight") return;
+      if (target) captureSelection(); else { pending = null; hide(); }
+    });
     doc.addEventListener("contextmenu", event => {
       if (getMode() === "highlight" && !inUI(event)) { captureSelection(false); menuPending = pending; }
     }, true);
@@ -197,6 +255,7 @@
       }
     }, true);
     function reposition() {
+      if (getMode() === "highlight" && !supported()) paint();
       if (getMode() !== "highlight" || !host || host.hidden) return;
       const range = selectedId ? ranges.get(selectedId) : pending?.range;
       if (!range) { hide(); return; }
@@ -212,7 +271,7 @@
       catch (error) { notify(error.message); return { ok: false, error: error.message }; }
     } };
   }
-  const api = { capture, restore, create };
+  const api = { capture, restore, restorePortable, create };
   root.WordSproutPageHighlights = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(globalThis);

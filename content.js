@@ -2,6 +2,8 @@
   "use strict";
 
   const matcher = globalThis.WordSproutMatcher;
+  const touch = globalThis.WordSproutTouch;
+  let autoPopupEnabled = true;
   // Same physical scale as the sidebar: displayed 100% is stored as 90.
   const FONT_SIZES = new Set([72, 81, 90, 99, 108]);
   const HIGHLIGHT = "data-wordsprout-highlight";
@@ -97,8 +99,9 @@
     getMode: () => workMode, getAppearance: () => pageHighlightAppearance,
     getTheme: () => uiTheme, pageKeyFor: matcher.pageKeyFor });
 
-  send({ type: "GET_CONTENT_STATE" }).then(({ workMode: storedMode, favorites: stored = {}, pausedSites = {}, disabledSelectionPages: disabledPages = {}, autoTranslateChinese: autoChinese = false, fontSize: storedFontSize = 90, uiTheme: storedTheme = "dark", highlightColor, highlightOpacity, pageHighlightColor, pageHighlightOpacity }) => {
+  send({ type: "GET_CONTENT_STATE" }).then(({ autoPopupEnabled: popupEnabled = true, workMode: storedMode, favorites: stored = {}, pausedSites = {}, disabledSelectionPages: disabledPages = {}, autoTranslateChinese: autoChinese = false, fontSize: storedFontSize = 90, uiTheme: storedTheme = "dark", highlightColor, highlightOpacity, pageHighlightColor, pageHighlightOpacity }) => {
     if (!modePatched) workMode = matcher.normalizeWorkMode(storedMode);
+    autoPopupEnabled = popupEnabled !== false;
     favorites = stored;
     index = buildHighlightIndex();
     siteSelectionMuted = Boolean(pausedSites[hostname]);
@@ -117,10 +120,12 @@
   });
 
   function applyContentChanges(changes) {
+    if (changes.autoPopupEnabled) autoPopupEnabled = changes.autoPopupEnabled.newValue !== false;
     if (changes.workMode) {
       modePatched = true;
       workMode = matcher.normalizeWorkMode(changes.workMode.newValue);
       if (workMode !== "translate") {
+        if (touchHost) touchHost.hidden = true;
         hideCard();
         globalThis.speechSynthesis?.cancel();
       }
@@ -205,13 +210,13 @@
   });
 
   document.addEventListener("mouseup", (event) => {
-    if (selectionDisabledHere() || event.button !== 0) return;
+    if (touch?.isTouch(window) || !autoPopupEnabled || selectionDisabledHere() || event.button !== 0) return;
     if (host && event.composedPath().includes(host)) return;
     setTimeout(() => openFromSelection(), 0);
   });
 
   document.addEventListener("keyup", (event) => {
-    if (selectionDisabledHere()) return;
+    if (!autoPopupEnabled || selectionDisabledHere()) return;
     if (event.key === "Shift" || event.key.startsWith("Arrow")) openFromSelection();
   });
 
@@ -254,6 +259,32 @@
     const key = matcher.keyFor(text);
     showCard(text, rect, index.get(key) || key, extractContextSentence(range));
   }
+
+  let touchHost, touchTarget;
+  touch?.watch(document, window, target => {
+    touchTarget = workMode === "translate" ? target : null;
+    if (!touchTarget) { if (touchHost) touchHost.hidden = true; return; }
+    if (!touchHost) {
+      touchHost = document.createElement("div");
+      touchHost.setAttribute("data-wordsprout-root", "touch-query");
+      touchHost.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important";
+      const ui = touchHost.attachShadow({ mode: "open" });
+      ui.innerHTML = '<style>:host([hidden]){display:none!important}button{width:44px;height:44px;border:1px solid #c8ddcb;border-radius:12px;background:#f3f8f3;color:#216b50;font:700 17px sans-serif;box-shadow:0 3px 12px #0002;touch-action:manipulation}</style><button type="button" aria-label="用词芽查询选中文字">译</button>';
+      touchHost.addEventListener("pointerdown", event => event.preventDefault());
+      ui.querySelector("button").addEventListener("click", async () => {
+        const selected = touchTarget;
+        if (!selected || workMode !== "translate") return;
+        touchHost.hidden = true;
+        try { await send({ type: "OPEN_LOOKUP", text: selected.text }); }
+        catch (error) { ui.querySelector("button").title = error.message; touchHost.hidden = false; }
+      });
+      document.documentElement.append(touchHost);
+    }
+    const point = touch.position(target.rect, window);
+    touchHost.style.setProperty("left", point.left + "px", "important");
+    touchHost.style.setProperty("top", point.top + "px", "important");
+    touchHost.hidden = false;
+  });
 
   function extractContextSentence(range) {
     const element = range.startContainer.nodeType === Node.TEXT_NODE

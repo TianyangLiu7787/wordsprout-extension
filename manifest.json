@@ -36,7 +36,7 @@
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["matcher.js", "browser-translate.js", "ai-view.js", "page-highlights.js", "content.js"],
+      "js": ["matcher.js", "touch-selection.js", "browser-translate.js", "ai-view.js", "page-highlights.js", "content.js"],
       "all_frames": true,
       "run_at": "document_idle"
     }

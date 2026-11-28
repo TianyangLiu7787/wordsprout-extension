@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNTIME_FILES = (
     "manifest.json", "background.js", "matcher.js", "browser-translate.js",
     "ai-providers.js", "ai-view.js", "gpt-learning.js", "page-highlights.js",
-    "content.js", "sidepanel.html", "sidepanel.css", "sidepanel.js",
+    "touch-selection.js", "content.js", "sidepanel.html", "sidepanel.css", "sidepanel.js",
     "pdf-reader.html", "pdf-reader.css", "pdf-reader.mjs",
 )
 RUNTIME_DIRS = ("_locales", "dictionary", "icons", "vendor")

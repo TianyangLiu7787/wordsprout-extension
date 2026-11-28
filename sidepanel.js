@@ -24,7 +24,8 @@ let highlightSaveTimer;
 let highlightWriteQueue = Promise.resolve();
 let lastQueuedHighlightDraft = null;
 let pageAppearanceDraft = null, pageAppearanceTimer, pageAppearanceWrites = Promise.resolve();
-const windowIdPromise = chrome.windows.getCurrent().then((win) => win.id).catch(() => null);
+const windowIdPromise = chrome.windows?.getCurrent
+  ? chrome.windows.getCurrent().then((win) => win.id).catch(() => null) : Promise.resolve(null);
 
 const favoritesReady = chrome.storage.local.get(["workMode", "favorites", "pausedSites", "disabledSelectionPages", "autoTranslateChinese", "showListNotes", "fontSize", "uiTheme", "highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"]).then(({ workMode, favorites = {}, pausedSites = {}, disabledSelectionPages = {}, autoTranslateChinese = false, showListNotes = false, fontSize = 90, uiTheme = "dark", highlightColor, highlightOpacity, pageHighlightColor, pageHighlightOpacity }) => {
   state.workMode = matcher.normalizeWorkMode(workMode);
@@ -41,8 +42,8 @@ const favoritesReady = chrome.storage.local.get(["workMode", "favorites", "pause
   render();
 });
 
-chrome.storage.session.get("pendingLookup").then(({ pendingLookup }) => consumePending(pendingLookup));
-chrome.storage.session.get("pendingFavorite").then(({ pendingFavorite }) => consumePendingFavorite(pendingFavorite));
+(chrome.storage.session || chrome.storage.local).get("pendingLookup").then(({ pendingLookup }) => consumePending(pendingLookup));
+(chrome.storage.session || chrome.storage.local).get("pendingFavorite").then(({ pendingFavorite }) => consumePendingFavorite(pendingFavorite));
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && changes.pendingLookup?.newValue) {
@@ -294,7 +295,11 @@ $("#font-size").addEventListener("change", async (event) => {
 async function getActivePageContext() {
   const windowId = await windowIdPromise;
   const query = windowId === null ? { active: true, currentWindow: true } : { active: true, windowId };
-  const [tab] = await chrome.tabs.query(query);
+  let [tab] = await chrome.tabs.query(query);
+  if (tab?.url === chrome.runtime.getURL("sidepanel.html")) {
+    const { readingTabId } = await (chrome.storage.session || chrome.storage.local).get("readingTabId");
+    if (readingTabId != null) tab = await chrome.tabs.get(readingTabId);
+  }
   if (!Number.isInteger(tab?.id)) throw new Error("当前标签页不可用");
   const page = await chrome.tabs.sendMessage(tab.id, { type: "GET_PAGE_CONTEXT" }, { frameId: 0 });
   const key = matcher.pageKeyFor(page?.url);
@@ -403,7 +408,7 @@ async function consumePending(pending) {
   const currentWindowId = await windowIdPromise;
   if (currentWindowId !== null && pending.windowId !== undefined && pending.windowId !== currentWindowId) return;
   lastPendingId = pending.id;
-  chrome.storage.session.remove("pendingLookup").catch(() => {});
+  (chrome.storage.session || chrome.storage.local).remove("pendingLookup").catch(() => {});
   $("#lookup-input").value = pending.text || "";
   if (pending.tooLong) {
     toast("选中内容超过 500 字，请缩短后再翻译");
@@ -418,7 +423,7 @@ async function consumePendingFavorite(pending) {
   const currentWindowId = await windowIdPromise;
   if (currentWindowId !== null && pending.windowId !== undefined && pending.windowId !== currentWindowId) return;
   lastPendingFavoriteId = pending.id;
-  chrome.storage.session.remove("pendingFavorite").catch(() => {});
+  (chrome.storage.session || chrome.storage.local).remove("pendingFavorite").catch(() => {});
   await favoritesReady;
   const key = matcher.keyFor(pending.key);
   if (!Object.hasOwn(state.favorites, key)) {
@@ -1313,3 +1318,7 @@ async function generateDetailAI(useFallback) {
     if (state.activeWord === key) $("#detail-ai-generate").disabled = false;
   }
 }
+
+const autoPopupToggle = $("#auto-popup-enabled");
+chrome.storage.local.get("autoPopupEnabled").then(values => { autoPopupToggle.checked = values.autoPopupEnabled !== false; });
+autoPopupToggle.addEventListener("change", () => chrome.storage.local.set({ autoPopupEnabled: autoPopupToggle.checked }).catch(error => toast(error.message)));

@@ -4,11 +4,18 @@ importScripts("matcher.js");
 importScripts("gpt-learning.js");
 importScripts("ai-providers.js");
 const matcher = globalThis.WordSproutMatcher;
+const IS_ANDROID = /Android/i.test(globalThis.navigator?.userAgent || "");
+const HAS_SIDEBAR = !IS_ANDROID && Boolean(chrome.sidePanel?.open);
+function configureSidebar() {
+  if (!HAS_SIDEBAR) return;
+  try { chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true })?.catch(console.error); }
+  catch (error) { console.error(error); }
+}
 const gpt = globalThis.WordSproutGPT;
 const ai = globalThis.WordSproutAI;
 const aiRequests = new Map();
 const AI_SETTINGS_ACTIONS = new Set(["SET_WORK_MODE", "GET_AI_SETTINGS", "SAVE_AI_SETTINGS", "CLEAR_AI_KEY", "TEST_AI_CONNECTION", "GENERATE_AI_LEARNING"]);
-const CONTENT_STATE_KEYS = ["workMode", "favorites", "pausedSites", "disabledSelectionPages", "autoTranslateChinese", "fontSize", "uiTheme", "highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"];
+const CONTENT_STATE_KEYS = ["autoPopupEnabled", "workMode", "favorites", "pausedSites", "disabledSelectionPages", "autoTranslateChinese", "fontSize", "uiTheme", "highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"];
 // Snapshot the previously shared appearance once; subsequent edits are independent.
 const pageAppearanceReady = chrome.storage.local.get(["highlightColor", "highlightOpacity", "pageHighlightColor", "pageHighlightOpacity"]).then(async stored => {
   const legacy = matcher.highlightAppearance(stored.highlightColor, stored.highlightOpacity);
@@ -111,16 +118,17 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 });
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+  configureSidebar();
   return ensureSelectionMenu().catch(console.error);
 });
 chrome.runtime.onStartup.addListener(() => ensureSelectionMenu().catch(console.error));
 
 // Also set this after a service worker restart, so an updated extension keeps its toolbar behavior.
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error);
+configureSidebar();
 ensureSelectionMenu().catch(console.error);
 
 async function ensureSelectionMenu() {
+  if (IS_ANDROID || !chrome.contextMenus?.update || !chrome.contextMenus?.create) return;
   await workModeReady;
   if (menuInitialization) return menuInitialization;
   const properties = {
@@ -145,7 +153,27 @@ async function ensureSelectionMenu() {
   return menuInitialization;
 }
 
-chrome.contextMenus.onClicked.addListener(handleSelectionMenu);
+chrome.contextMenus?.onClicked?.addListener(handleSelectionMenu);
+chrome.action?.onClicked?.addListener(tab => {
+  if (!HAS_SIDEBAR) openReadingUI(tab).catch(console.error);
+});
+
+async function openReadingUI(tab, pendingKey, pendingValue) {
+  const session = chrome.storage.session || chrome.storage.local;
+  const patch = tab?.id != null ? { readingTabId: tab.id } : {};
+  if (pendingKey) patch[pendingKey] = pendingValue;
+  const saving = session.set(patch);
+  if (HAS_SIDEBAR && tab?.windowId != null) {
+    await Promise.all([saving, chrome.sidePanel.open({ windowId: tab.windowId })]);
+    return;
+  }
+  await saving;
+  const url = chrome.runtime.getURL("sidepanel.html");
+  const tabs = await chrome.tabs.query({});
+  const existing = tabs.find(item => item.url === url);
+  if (existing) await chrome.tabs.update(existing.id, { active: true });
+  else await chrome.tabs.create({ url });
+}
 function handleSelectionMenu(info, tab) {
   // A context-menu click can wake an idle worker before its storage read ends.
   if (!workModeLoaded) return workModeReady.then(() => handleSelectionMenu(info, tab));
@@ -177,6 +205,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (AI_SETTINGS_ACTIONS.has(message?.type) && sender.url !== chrome.runtime.getURL("sidepanel.html")) {
     sendResponse({ ok: false, error: "请在词芽设置中使用此功能" });
     return false;
+  }
+  if (message?.type === "OPEN_LOOKUP") {
+    const text = matcher.normalizeQuery(message.text);
+    if (!text || (!/^https?:\/\//.test(sender.url || "") && sender.url !== chrome.runtime.getURL("pdf-reader.html"))) {
+      sendResponse({ ok: false, error: "请选择普通网页中的文字" }); return false;
+    }
+    requireTranslationMode().then(() => openReadingUI(sender.tab, "pendingLookup", {
+      text, id: `${Date.now()}-${Math.random()}`, windowId: sender.tab?.windowId,
+      sourcePage: matcher.normalizeSourcePage({ url: sender.url, title: sender.tab?.title })
+    })).then(() => sendResponse({ ok: true, data: true }))
+      .catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === "OPEN_FAVORITE" && !HAS_SIDEBAR) {
+    openReadingUI(sender.tab, "pendingFavorite", { key: matcher.keyFor(message.word),
+      id: `${Date.now()}-${Math.random()}`, windowId: sender.tab?.windowId })
+      .then(() => sendResponse({ ok: true, data: true })).catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
+  }
+  if (message?.type === "OPEN_PANEL" && !HAS_SIDEBAR) {
+    openReadingUI(sender.tab).then(() => sendResponse({ ok: true, data: true }))
+      .catch(error => sendResponse({ ok: false, error: error.message }));
+    return true;
   }
   if (message?.type === "OPEN_FAVORITE") {
     const key = matcher.keyFor(message.word);

@@ -49,12 +49,13 @@
           <legend class="visually-hidden">选择全局工作模式</legend>
           <label class="work-mode-card"><input id="mode-translate" name="work-mode" type="radio" value="translate" checked><span><strong>翻译模式</strong><small>划词翻译、AI 查询、收藏笔记与跨网页高亮。</small></span></label>
           <label class="work-mode-card"><input id="mode-highlight" name="work-mode" type="radio" value="highlight"><span><strong>仅高亮模式</strong><small>仅在当前网页标记选区，不保存在收藏夹中。</small></span></label>
-          <label class="work-mode-card"><input id="mode-silent" name="work-mode" type="radio" value="silent"><span><strong>静默模式</strong><small>停止网页弹卡、高亮与 API 请求，保留全部历史数据。</small></span></label>
+          <label class="work-mode-card"><input id="mode-silent" name="work-mode" type="radio" value="silent"><span><strong>静默模式</strong><small>停止网页弹卡、高亮与查词请求，保留全部历史数据。</small></span></label>
         </fieldset>
         <p id="work-mode-status" role="status" hidden></p>
       </section>
       <section class="preferences" aria-label="查词设置">
         <div id="selection-translation-settings">
+        <label class="switch-row"><input id="auto-popup-enabled" type="checkbox" checked><span>自动弹出查词卡片</span></label>
         <div class="page-setting">
           <label class="switch-row"><input id="page-auto-translate" type="checkbox" checked disabled><span>当前网站自动弹出翻译卡片</span></label>
           <p id="page-auto-translate-status" hidden></p>

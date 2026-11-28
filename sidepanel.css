@@ -314,3 +314,17 @@ main { padding: 12px 14px 22px; }
 :root[data-theme="dark"] .work-mode-card:has(input:checked) { background: #35443a; border-color: #81b497; }
 :root[data-theme="dark"] .work-mode-card strong { color: #e6ece7; }
 :root[data-theme="dark"] .work-mode-card small { color: #aebbb1; }
+
+@media(pointer:coarse) {
+  body { padding-bottom:env(safe-area-inset-bottom); }
+  button,.speak,.settings-icon,.detail-actions button { min-height:44px; }
+  input,textarea,select { font-size:16px; }
+  .toolbar { flex-wrap:wrap; }
+}
+
+@media(pointer:coarse) {
+  #settings-view button,.speak,.settings-icon { min-height:44px; }
+  #settings-view input:not([type="checkbox"]):not([type="range"]):not([type="color"]),#settings-view select { font-size:max(16px,.9rem); }
+  #settings-view .work-mode-card strong,#settings-view .switch-row,#settings-view h2 { font-size:1rem; }
+  #settings-view p,#settings-view .work-mode-card small { font-size:.875rem; }
+}
