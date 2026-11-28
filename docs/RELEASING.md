@@ -1,5 +1,7 @@
 # 发布版本
 
+Git 提交遵循 [开发约定](../AGENTS.md)。功能、修复和文档按逻辑分别提交；正式发布时，再用独立的 `chore(release): 发布 v版本号` 提交版本号、CHANGELOG 和 Release 说明。
+
 ## 发布前
 
 1. 确认功能已完成，更新 `manifest.json` 的版本号。
