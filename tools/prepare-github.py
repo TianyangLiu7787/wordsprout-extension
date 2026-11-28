@@ -19,10 +19,11 @@ def main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     files = module.runtime_files()
-    files.extend(ROOT / name for name in ("README.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore"))
-    for name in ("docs", "tests", "tools", ".github"):
+    files.extend(ROOT / name for name in ("README.md", "PRIVACY.md", "CHANGELOG.md", ".gitignore", "AGENTS.md"))
+    for name in ("docs", "tests", "tools", ".github", ".githooks", "server"):
         files.extend(p for p in (ROOT / name).rglob("*")
-                     if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc")
+                     if p.is_file() and not any(part in p.relative_to(ROOT).parts for part in ("__pycache__", ".wrangler", "node_modules", "dist"))
+                     and not p.name.startswith((".dev.vars", ".env")) and p.suffix != ".pyc")
     for source in files:
         destination = target / source.relative_to(ROOT)
         destination.parent.mkdir(parents=True, exist_ok=True)
