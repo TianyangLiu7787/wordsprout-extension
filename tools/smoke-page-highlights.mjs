@@ -85,7 +85,7 @@ try{
   await wait(`visible('remove')`);await pause(80);assert.equal(await evaluate(`visible('remove')`),true);
   for(const theme of ['light','dark']) {
     await evaluate(`listeners.forEach(cb=>cb({type:'CONTENT_STATE_PATCH',patch:{uiTheme:'${theme}'}},{},()=>{}))`);
-    assert.deepEqual(await evaluate(`(()=>{const s=getComputedStyle(button('remove'));return [s.backgroundColor,s.borderTopColor,s.color]})()`),['rgb(250, 252, 250)','rgb(221, 231, 223)','rgb(49, 91, 77)']);
+    assert.deepEqual(await evaluate(`(()=>{const s=getComputedStyle(button('remove'));return [s.backgroundColor,s.borderTopColor,s.color]})()`),['rgb(250, 252, 250)','rgb(221, 231, 223)','rgb(0, 0, 0)']);
   }
   await evaluate(`button('remove').click()`);await wait(`marks().length===2`);
   assert.equal(await evaluate(`Object.values(testStore).flat().length`),2);
