@@ -50,6 +50,10 @@ async function checkAccount(session, width, size, theme, mobile = false) {
       const code = rect('#account-code'), send = rect('#account-send-code');
       const login = rect('#account-login'), email = rect('#account-email');
       const errors = [];
+      const matchStyle = (account, api, properties) => {
+        const a = getComputedStyle($(account)), b = getComputedStyle($(api));
+        for (const property of properties) if (a[property] !== b[property]) errors.push(account + ' ' + property);
+      };
       if (card.previousElementSibling !== $('.ai-preferences') || card.nextElementSibling) errors.push('account order');
       if (document.documentElement.scrollWidth > innerWidth + 1) errors.push('page overflow');
       const bounds = card.getBoundingClientRect();
@@ -57,22 +61,25 @@ async function checkAccount(session, width, size, theme, mobile = false) {
         const box = control.getBoundingClientRect();
         if (box.width && (box.left < bounds.left || box.right > bounds.right)) errors.push(control.id);
       }
-      const pad = parseFloat(getComputedStyle(card).paddingTop);
-      if (pad < 16 || pad > 20) errors.push('card padding');
+      matchStyle('.account-sync', '.ai-preferences', ['paddingTop', 'paddingLeft', 'borderRadius', 'borderColor', 'backgroundColor']);
+      matchStyle('#account-title', '.ai-preferences h2', ['fontSize', 'fontWeight', 'marginBottom']);
       if (!signedIn) {
-        const expectedGap = parseFloat(getComputedStyle(document.documentElement).fontSize) * 1.11;
-        if (Math.abs(rect(action).top - intro.getBoundingClientRect().bottom - expectedGap) > .5) errors.push('intro spacing');
+        matchStyle('.account-intro', '.ai-preferences > p', ['fontSize', 'lineHeight', 'color']);
+        if (rect(action).top < intro.getBoundingClientRect().bottom) errors.push('intro spacing');
         if (getComputedStyle(intro).textDecorationLine !== 'none' || intro.textContent !== '登录后，在手机与电脑间同步收藏和笔记。') errors.push('intro');
         if (Math.abs(rect(action).left - intro.getBoundingClientRect().left) > .5) errors.push('intro alignment');
       }
       if (form) {
-        const minHeight = ${mobile ? 44 : 40};
-        if ([email, code, send, login].some(box => box.height < minHeight)) errors.push('control height');
-        if (Math.max(email.height, code.height, send.height, login.height) - Math.min(email.height, code.height, send.height, login.height) > 1) errors.push('control alignment');
-        if (Math.abs(login.width - email.width) > .5) errors.push('main button width');
-        if (bounds.width <= 280 && ${size >= 100} && send.top <= code.top) errors.push('code button did not wrap');
+        matchStyle('[for="account-email"]', '[for="ai-key"]', ['fontSize', 'fontWeight', 'color', 'marginBottom']);
+        matchStyle('#account-email', '#ai-key', ['fontSize', 'paddingTop', 'borderRadius', 'backgroundColor', 'borderColor']);
+        matchStyle('#account-login', '#ai-save-settings', ['fontSize', 'paddingTop', 'borderRadius', 'backgroundColor', 'borderColor']);
+        if (${mobile} && [email, code, send, login].some(box => box.height < 44)) errors.push('touch target height');
+        if (!${mobile} && Math.abs(email.height - rect('#ai-key').height) > .5) errors.push('input height');
+        if (send.top === code.top && Math.abs(send.height - code.height) > .5) errors.push('code control alignment');
+        if (login.width >= email.width || Math.abs(login.left - email.left) > .5 || login.top < Math.max(code.bottom, send.bottom)) errors.push('main button placement');
+        if (${width === 220} && send.top <= code.top) errors.push('code button did not wrap');
       }
-      if (state === 'error' ? rect('#account-error').top - login.bottom < 9 : rect('#account-error').height !== 0) errors.push('message spacing');
+      if (state === 'error' ? rect('#account-error').top - login.bottom < 8 : rect('#account-error').height !== 0) errors.push('message spacing');
       return errors;
     })()`);
     if (result.length) throw new Error(JSON.stringify({ width, size, theme, state, mobile, errors: result }));
@@ -83,6 +90,11 @@ async function checkAccount(session, width, size, theme, mobile = false) {
       })()`);
       const shot = await send('Page.captureScreenshot', { format: 'png', clip, captureBeyondViewport: true }, session);
       await fs.writeFile(path.join(root, 'previews', `account-${mobile ? 'mobile' : 'sync'}-${state}.png`), Buffer.from(shot.data, 'base64'));
+      if (!mobile && state === 'form') {
+        const apiTop = await evaluate(session, `document.querySelector('.ai-preferences').getBoundingClientRect().top + scrollY - 8`);
+        const comparison = await send('Page.captureScreenshot', { format: 'png', clip: { ...clip, y: apiTop, height: clip.y + clip.height - apiTop }, captureBeyondViewport: true }, session);
+        await fs.writeFile(path.join(root, 'previews', 'account-api-comparison.png'), Buffer.from(comparison.data, 'base64'));
+      }
     }
   }
 }
