@@ -113,7 +113,15 @@ async function requestCode(request, env, data) {
       body: JSON.stringify({ from: env.MAIL_FROM, to: [email], subject: '词芽登录验证码',
         text: `你的词芽登录验证码是 ${code}，10 分钟内有效。请勿将验证码提供给他人。如非本人操作，请忽略此邮件。` }) });
   } catch { fail('验证码暂时无法发送，请稍后重试', 502); }
-  if (!sent.ok) fail('验证码发送失败，请稍后重试', 502);
+  if (!sent.ok) {
+    if (sent.status === 403 && /@resend\.dev(?:>|$)/i.test(env.MAIL_FROM.trim())) {
+      const reason = await sent.json().catch(() => null);
+      if (/only send testing emails to your own email address/i.test(reason?.message || '')) {
+        fail('Resend 测试域名只向注册 Resend 的邮箱发送验证码，请使用该邮箱', 403);
+      }
+    }
+    fail('验证码发送失败，请稍后重试', 502);
+  }
   return json({ challenge, expiresIn: 600, retryAfter: 60 });
 }
 async function verifyCode(request, env, data) {

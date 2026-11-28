@@ -5,7 +5,7 @@
 - Worker：`https://wordsprout-sync.edge-extension.workers.dev`
 - D1：`wordsprout-sync`，已应用 `0001_sync.sql`。
 - 验证码签名密钥已作为 Worker Secret 配置，不在代码和扩展安装包中。
-- 邮件服务尚未配置。登录会提示尚未配置，现有本地功能可继续使用。
+- Resend 测试域名已配置。真实验证码只投递到注册 Resend 的邮箱。
 - 首版只使用邮箱验证码，Microsoft 登录后续再接。
 
 ## 需要你完成的配置
@@ -15,8 +15,8 @@
 3. 在 Resend 的 API Keys 中创建仅用于发送邮件的密钥，权限选择 Sending access，并限制到验证过的域名。
 4. 打开 Cloudflare 控制台 → Workers & Pages → `wordsprout-sync` → Settings → Variables and Secrets，添加两项 **Secret**：
    - `RESEND_API_KEY`：上一步创建的密钥。
-   - `MAIL_FROM`：例如 `词芽 <login@mail.example.com>`，必须使用已验证的域名。
-5. 保存并部署。打开 [服务状态](https://wordsprout-sync.edge-extension.workers.dev/health)，`emailConfigured` 应变为 `true`。
+   - `MAIL_FROM`：正式发信用已验证的域名，例如 `词芽 <login@mail.example.com>`。测试可用 `onboarding@resend.dev`。
+5. 保存并部署。打开 [服务状态](https://wordsprout-sync.edge-extension.workers.dev/health)，`emailConfigured` 应变为 `true`。这个状态表示所需配置已填写，实际投递仍需要用注册邮箱验证。
 6. 在词芽设置的“账号与同步”中，用自己的邮箱获取验证码并登录。再用另一台设备登录同一邮箱，测试收藏、笔记、标记和删除同步。
 
 密钥只填入 Cloudflare 的 Secret，不要写进扩展设置、源码或 GitHub。使用 Secret 保存发信配置，可以避免以后通过 Wrangler 部署时被普通变量覆盖。

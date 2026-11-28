@@ -170,6 +170,21 @@ test('unconfigured delivery fails closed, and ordinary websites cannot call acco
   assert.equal(response.status, 403);
 });
 
+test('Resend sandbox rejection explains the recipient limit without exposing the registered email', async () => {
+  const f = fixture();
+  f.env.MAIL_FROM = 'WordSprout <onboarding@resend.dev>';
+  const originalFetch = global.fetch;
+  global.fetch = async () => Response.json({ name: 'validation_error',
+    message: 'You can only send testing emails to your own email address (owner@example.com).' }, { status: 403 });
+  try {
+    const response = await f.request('/v1/auth/request-code', { email: 'tester@example.com' });
+    assert.equal(response.status, 403);
+    assert.deepEqual(await response.json(), { error: 'Resend 测试域名只向注册 Resend 的邮箱发送验证码，请使用该邮箱' });
+  } finally {
+    global.fetch = originalFetch;
+  }
+});
+
 test('first import preserves an unassociated local favorite even when the account has an older tombstone', async () => {
   const f = fixture(), auth = await f.login('import@qq.com');
   const a = device(f, auth, { learn: { text: 'learn', word: 'learn', meaning: '学习', savedAt: 1 } });
